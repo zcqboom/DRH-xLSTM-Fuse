@@ -3,21 +3,24 @@ from torchvision import transforms
 from torch.utils.data import Dataset
 from utils.cuda_chk import GPUorCPU
 from torchvision.io import read_image, ImageReadMode
-
+from PIL import Image
+import torchvision.transforms as transforms
 
 DEVICE = GPUorCPU().DEVICE
 model_input_image_size_height = 256
 model_input_image_size_width = 256
 random_crop_size = 224
 
+
 class ZeroOneNormalize(object):
     def __call__(self, img):
         return img.float().div(255)
 
+
 class DataLoader_Train(Dataset):
     train_valid_transforms = transforms.Compose(
         [
-            transforms.Resize((model_input_image_size_height, model_input_image_size_width), antialias=False),  # 调整大小
+            transforms.Resize((model_input_image_size_height, model_input_image_size_width), antialias=False),
             transforms.RandomCrop(random_crop_size),
             transforms.RandomHorizontalFlip(),
             transforms.RandomVerticalFlip(),
@@ -26,7 +29,7 @@ class DataLoader_Train(Dataset):
     )
     train_valid_transforms_Norm = transforms.Compose(
         [
-            transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225]),    # 数据标准化，即均值为0，标准差为1
+            transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225]),
         ]
     )
 
