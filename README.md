@@ -50,67 +50,65 @@ pip install -r requirements.txt
 
 ## 📦 Dataset Preparation（数据集准备）
 
-本项目的训练数据由 **PASCAL VOC 2012** 合成而来，生成脚本位于 `dataset_generation/MakeUpDatasets.py`。
-训练数据的生成分为两步：**① 下载并解压 VOC2012** → **② 运行脚本合成多聚焦图像对**。
+训练数据由 **PASCAL VOC 2012** 合成，合成脚本为 `dataset_generation/MakeUpDatasets.py`。
 
-*(The training data of this project is synthesized from **PASCAL VOC 2012**. The generation script is located at `dataset_generation/MakeUpDatasets.py`. The pipeline consists of two steps: ① download and extract VOC2012 → ② run the script to synthesize multi-focus image pairs.)*
+*(The training data is synthesized from **PASCAL VOC 2012** using `dataset_generation/MakeUpDatasets.py`.)*
 
-### Step 1: 下载 PASCAL VOC 2012
+### Step 1: 下载并解压 VOC2012
 
-官方下载地址（Official download links）：
+官方下载地址（Official download link）：
 
-- 训练/验证集（Training/Validation set, 约 2 GB）：
-  `http://host.robots.ox.ac.uk/pascal/VOC/voc2012/VOCtrainval_11-May-2012.tar`
-- 测试集（Test set, 可选 / optional）：
-  `http://host.robots.ox.ac.uk/pascal/VOC/voc2012/VOC2012test.tar`
+- `http://host.robots.ox.ac.uk/pascal/VOC/voc2012/VOCtrainval_11-May-2012.tar`
 
-> 说明：合成多聚焦训练数据**仅需 `VOCtrainval_11-May-2012.tar`**，测试集可不下。
-> *(Note: only `VOCtrainval_11-May-2012.tar` is required to synthesize the training data.)*
+在**项目根目录**执行（Run at the **project root**）：
 
-解压后请保证目录结构如下（The directory structure after extraction should be）：
+```shell
+wget http://host.robots.ox.ac.uk/pascal/VOC/voc2012/VOCtrainval_11-May-2012.tar
+tar -xvf VOCtrainval_11-May-2012.tar
+```
+
+解压后目录结构（Directory structure after extraction）：
 
 ```text
 ${PROJECT_ROOT}
-└── Datasets/
-    └── VOCdevkit/
-        └── VOC2012/
-            ├── Annotations/
-            ├── ImageSets/
-            ├── JPEGImages/     # 合成训练数据所使用的原图 (source images)
-            ├── SegmentationClass/
-            ├── SegmentationObject/
-            └── ...
+└── VOCdevkit/
+    └── VOC2012/
+        ├── JPEGImages/
+        ├── SegmentationObject/
+        └── ...
 ```
 
-常用下载/解压命令（Linux / macOS 示例，Windows 可直接用浏览器下载并解压）：
+### Step 2: 生成多聚焦数据集
 
-```shell
-mkdir -p Datasets/VOCdevkit
-cd Datasets/VOCdevkit
-wget http://host.robots.ox.ac.uk/pascal/VOC/voc2012/VOCtrainval_11-May-2012.tar
-tar -xvf VOCtrainval_11-May-2012.tar
-cd ../..
-```
-
-> 若官方站点访问缓慢，也可从 Kaggle / 各大镜像站获取同版本的 `VOC2012`，只要保证解压后 `Datasets/VOCdevkit/VOC2012/JPEGImages` 等子目录完整即可。
-> *(If the official site is slow, any mirror providing the same VOC2012 release works, as long as `Datasets/VOCdevkit/VOC2012/JPEGImages` and the other subfolders are complete.)*
-
-### Step 2: 生成多聚焦训练数据集
-
-确认 VOC2012 已放置到上述路径后，运行合成脚本：
-
-*(After VOC2012 is placed as described above, run the synthesis script:)*
+在项目根目录执行（Run from the project root）：
 
 ```shell
 python dataset_generation/MakeUpDatasets.py
 ```
 
-脚本会从 `Datasets/VOCdevkit/VOC2012/JPEGImages` 中读取原始图像，按多聚焦成像特性合成为**源图像对（source A / source B）+ 全聚焦参考图（ground-truth）**，并写入训练数据目录。生成的训练数据供 `train.py` 与 `dataLoader.py` 直接读取。
+默认处理全部图像，输出到 `MFFdatasets/`：
 
-*(The script reads raw images from `Datasets/VOCdevkit/VOC2012/JPEGImages`, synthesizes multi-focus **source image pairs (A / B) + all-in-focus ground truth**, and writes them into the training data directory, which is directly consumed by `train.py` and `dataLoader.py`.)*
+```text
+${PROJECT_ROOT}
+└── MFFdatasets/
+    ├── train/
+    │   ├── sourceA/
+    │   ├── sourceB/
+    │   ├── decisionmap/
+    │   └── groundtruth/
+    └── validate/
+        ├── sourceA/
+        ├── sourceB/
+        ├── decisionmap/
+        └── groundtruth/
+```
 
-> 若脚本内的输入/输出路径与你本地目录不一致，请修改脚本顶部的路径配置（如 `VOC_ROOT`、`OUT_DIR` 等）。
-> *(If the input/output paths inside the script differ from your local layout, adjust the path configuration at the top of the script, e.g. `VOC_ROOT`, `OUT_DIR`.)*
+生成的 `MFFdatasets` 供 `train.py` 与 `dataLoader.py` 直接读取。
+
+*(The generated `MFFdatasets` is directly consumed by `train.py` and `dataLoader.py`.)*
+
+> 说明：脚本中 `data_root = 'VOCdevkit/VOC2012'` 为相对路径，因此必须在项目根目录运行；`--sp`/`--ep` 可选，`--ep 0`（默认）表示处理全部图像。
+> *(Note: the script uses the relative path `data_root = 'VOCdevkit/VOC2012'`, so it must be run from the project root; `--sp`/`--ep` are optional, and `--ep 0` (default) means process all images.)*
 
 ---
 
@@ -118,24 +116,30 @@ python dataset_generation/MakeUpDatasets.py
 
 ```text
 ${PROJECT_ROOT}
-    ├── Datasets/Eval          # 评估与测试数据集存放目录 (Dataset directory for evaluation)
-    ├── Datasets/VOCdevkit     # 原始 VOC2012 数据集解压目录 (Raw VOC2012 dataset)
-    ├── dataset_generation     # 训练数据集生成脚本 (Scripts for generating training datasets)
-    │   └── MakeUpDatasets.py  # 由 VOC2012 合成多聚焦训练数据 (Synthesize multi-focus training data from VOC2012)
-    ├── Results                # 融合结果输出目录 (Output directory for fusion results)
-    ├── readme_figs            # MD相关图片 (The folder contains the figures for the README document)
-    ├── utils                  # 工具函数与辅助代码 (Utility functions and helper scripts)
-    ├── xlstm_test             # 模型测试相关代码 (Testing scripts and configurations)
-    ├── LICENSE                # 开源协议 (License file)
-    ├── README.md              # 说明文档 (Readme documentation)
-    ├── XLSTM.py               # 核心模型组件代码 (Core model components)
-    ├── dataLoader.py          # 数据加载与预处理 (Data loading and preprocessing)
-    ├── dwt_function.py        # 离散小波变换相关函数 (Discrete Wavelet Transform functions)
-    ├── eval.py                # 图像融合主逻辑 (Main logic for image fusion)
-    ├── fusionMD.py            # 核心模型组件代码 (Core model components)
-    ├── network.py             # 整体网络结构定义 (Overall network architecture definition)
-    ├── r1.py                  # 核心模型组件代码 (Core model components)
-    └── train.py               # 网络训练脚本 (Script for network training)
+    ├── Datasets/Eval                  # 评估与测试数据集存放目录 (Dataset directory for evaluation)
+    ├── dataset_generation             # 训练数据集生成脚本 (Scripts for generating training datasets)
+    │   └── MakeUpDatasets.py          # 由 VOC2012 合成多聚焦训练数据 (Synthesize multi-focus training data from VOC2012)
+    ├── model_performance_analysis     # 模型性能分析脚本 (Model performance analysis scripts)
+    │   ├── hypergraph_runtime_benchmark.py
+    │   └── plot_runtime_improved.py
+    ├── pre-trained weights            # 预训练权重 (Pre-trained weights)
+    │   └── best_network_be.pth        # 最终模型权重 (Final model weights)
+    ├── MFFdatasets                    # 合成得到的多聚焦训练/验证数据 (Generated multi-focus train/validate data)
+    ├── Results                        # 融合结果输出目录 (Output directory for fusion results)
+    ├── readme_figs                    # MD相关图片 (The folder contains the figures for the README document)
+    ├── utils                          # 工具函数与辅助代码 (Utility functions and helper scripts)
+    ├── VOCdevkit                      # 原始 VOC2012 数据集解压目录 (Raw VOC2012 dataset)
+    ├── xlstm_test                     # 模型测试相关代码 (Testing scripts and configurations)
+    ├── LICENSE                        # 开源协议 (License file)
+    ├── README.md                      # 说明文档 (Readme documentation)
+    ├── XLSTM.py                       # 核心模型组件代码 (Core model components)
+    ├── dataLoader.py                  # 数据加载与预处理 (Data loading and preprocessing)
+    ├── dwt_function.py                # 离散小波变换相关函数 (Discrete Wavelet Transform functions)
+    ├── eval.py                        # 图像融合主逻辑 (Main logic for image fusion)
+    ├── fusionMD.py                    # 核心模型组件代码 (Core model components)
+    ├── network.py                     # 整体网络结构定义 (Overall network architecture definition)
+    ├── r1.py                          # 核心模型组件代码 (Core model components)
+    └── train.py                       # 网络训练脚本 (Script for network training)
 ```
 
 ---
@@ -151,6 +155,9 @@ ${PROJECT_ROOT}
 - `Results` 文件夹用于保存模型输出的融合结果图像。
   *(The `Results` folder is used to save the fused result images output by the model.)*
 
+- `pre-trained weights/best_network_be.pth` 为最终模型权重，供 `eval.py` 与性能分析脚本加载。
+  *(The final model weights are located at `pre-trained weights/best_network_be.pth`, used by `eval.py` and the performance analysis scripts.)*
+
 - `train.py` 用于训练网络模型。
   *(Use `train.py` to train the network model.)*
 
@@ -158,7 +165,7 @@ ${PROJECT_ROOT}
   *(Use `eval.py` to load trained weights and perform inference and fusion testing on different test datasets.)*
 
 ```shell
-# 生成训练数据集示例 (Dataset generation example)
+# 生成训练数据集（默认全部生成）(Dataset generation, all images by default)
 python dataset_generation/MakeUpDatasets.py
 
 # 训练示例 (Training example)
@@ -166,8 +173,48 @@ python train.py
 
 # 推理测试示例 (Inference example)
 python eval.py
-
 ```
+
+---
+
+## ⏱️ Model Performance Analysis（模型性能分析）
+
+`model_performance_analysis/` 目录提供可复现的效率评测脚本：
+
+- `hypergraph_runtime_benchmark.py`：对推理过程进行阶段级运行时间统计（超图构建、图遍历、其余神经网络推理、重建），并在不同输入分辨率下测量运行时间随超图规模的变化，同时记录 FLOPs 与显存占用。
+- `plot_runtime_improved.py`：读取基准测试输出，绘制论文中的效率分析图。
+
+*(The `model_performance_analysis/` folder provides reproducible efficiency evaluation scripts: `hypergraph_runtime_benchmark.py` for stage-wise runtime profiling and scaling tests, and `plot_runtime_improved.py` for rendering the efficiency figures used in the paper.)*
+
+### 运行基准测试（Run the benchmark）
+
+在项目根目录执行（Run from the project root）：
+
+```shell
+python model_performance_analysis/hypergraph_runtime_benchmark.py \
+    --weights "pre-trained weights/best_network_be.pth" \
+    --data-root Datasets/Eval \
+    --dataset-names Lytro \
+    --output-dir runtime_results \
+    --scaling
+```
+
+- `--dataset-names` 可指定多个数据集（如 `Lytro MFFW MFI`）。
+- `--max-pairs` 可用于快速测试。
+- `--scaling` 启用输入分辨率缩放测试，测量运行时间随超图规模的变化。
+- 详细参数可通过 `--help` 查看。
+
+### 绘制效率分析图（Plot the efficiency figure）
+
+```shell
+python model_performance_analysis/plot_runtime_improved.py \
+    --table runtime_results_v2/runtime_summary.csv \
+    --scaling runtime_results_v2/scaling_summary.csv \
+    --metadata runtime_results_v2/experiment_metadata.json \
+    --out reviewer_runtime_improved
+```
+
+输出 `reviewer_runtime_improved.png` 与 `reviewer_runtime_improved.pdf`。
 
 ---
 
