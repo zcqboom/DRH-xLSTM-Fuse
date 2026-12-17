@@ -128,7 +128,6 @@ ${PROJECT_ROOT}
     ├── Results                        # 融合结果输出目录 (Output directory for fusion results)
     ├── readme_figs                    # MD相关图片 (The folder contains the figures for the README document)
     ├── utils                          # 工具函数与辅助代码 (Utility functions and helper scripts)
-    ├── VOCdevkit                      # 原始 VOC2012 数据集解压目录 (Raw VOC2012 dataset)
     ├── xlstm_test                     # 模型测试相关代码 (Testing scripts and configurations)
     ├── LICENSE                        # 开源协议 (License file)
     ├── README.md                      # 说明文档 (Readme documentation)
