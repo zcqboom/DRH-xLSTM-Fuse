@@ -58,9 +58,6 @@ def main():
         y=0.96
     )
 
-    # ==================================
-    # (a) Dominant computation stages
-    # ==================================
 
     major_keys = [
         "Graph construction + tile encoding",
@@ -150,9 +147,7 @@ def main():
         fontsize=9.5
     )
 
-    # ==================================
-    # (b) Transfer and reconstruction
-    # ==================================
+
 
     minor_keys = [
         "Input transfer",
@@ -223,9 +218,7 @@ def main():
             fontsize=9
         )
 
-    # ==================================
-    # (c) Runtime versus graph size
-    # ==================================
+
 
     x = scaling[
         "num_nodes_per_source_N"
@@ -280,7 +273,6 @@ def main():
                 label=label
             )
 
-    # Linear X, logarithmic Y
     ax_scale.set_yscale("log")
 
     ax_scale.set_xlim(
@@ -332,9 +324,7 @@ def main():
         handlelength=2.0
     )
 
-    # ==================================
-    # Footer and export
-    # ==================================
+
 
     footer = (
         f"Stage bars: mean ± SD across "
