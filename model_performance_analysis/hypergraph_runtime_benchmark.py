@@ -1,39 +1,3 @@
-#!/usr/bin/env python3
-# -*- coding: utf-8 -*-
-"""
-Reproducible runtime benchmark for the uploaded MyNetwork / HGXLSM project.
-
-This script follows the user's supplied inference/efficiency code:
-  - network.MyNetwork
-  - dataLoader.Dataloader_Eval
-  - utils.consistency.Binarization / RemoveSmallArea
-  - batch_size = 1
-  - paired images are read from <data-root>/<dataset>/sourceA and sourceB
-  - model output is used as the decision map, then source pixels are fused.
-
-Four reviewer-requested stages:
-  1. hypergraph_construction:
-       dynamic padding + tiling + tile encoder + rule/similarity hypergraph build
-  2. hypergraph_traversal:
-       HypergraphScanning.forward (NetworkX projection, connectivity repair,
-       DFS/SARW sequence generation and feature gathering)
-  3. neural_network_inference:
-       remaining MyNetwork forward time after subtracting stages 1, 2 and IDWT
-  4. reconstruction:
-       AdaptiveFrequencyReconstruction (IDWT) + decision-map cleanup +
-       CPU conversion + pixel-wise reconstruction of the fused image
-
-Important:
-  - Image loading and cv2.imwrite are outside the measured compute intervals.
-  - CPU->GPU input transfer is outside model timing, matching the supplied code's
-    timing start after input_A/input_B have been moved to the model device.
-  - Stage measurements use synchronized wall-clock timing because traversal
-    contains CPU-side NetworkX work as well as CUDA work.
-  - THOP FLOPs profiling is outside timed intervals and cached by input shape.
-  - The default tile_size remains the trained model's configured tile_size (16).
-    Scalability is measured by changing input resolution, not by silently
-    changing the trained model's tile-size hyperparameter.
-"""
 
 import argparse
 import csv
@@ -82,7 +46,6 @@ def seed_everything(seed, deterministic=True):
         try:
             torch.use_deterministic_algorithms(True, warn_only=True)
         except TypeError:
-            # Compatibility with older PyTorch releases.
             torch.use_deterministic_algorithms(True)
 
 
@@ -120,7 +83,6 @@ class StageProfiler:
         self._originals.append((owner, attr_name, original))
 
     def install(self, model, xlstm_module):
-        # Stage 1: image padding/tiling, tile encoding and both incidence builders.
         hgnn = getattr(model, "hgnn", None)
         if hgnn is None:
             raise AttributeError("MyNetwork has no .hgnn module; this benchmark expects the uploaded network.py.")
@@ -130,12 +92,10 @@ class StageProfiler:
         self.wrap(hgnn.hypergraph_builder, "build_rule_adjacency", "hypergraph_construction")
         self.wrap(hgnn.hypergraph_builder, "build_similarity_adjacency", "hypergraph_construction")
 
-        # Stage 2: both rule- and similarity-hypergraph scanners in every block.
         for block in hgnn.hgxlstm_layers:
             self.wrap(block.hypergraph_scanning_rule, "forward", "hypergraph_traversal")
             self.wrap(block.hypergraph_scanning_sim, "forward", "hypergraph_traversal")
 
-        # IDWT / inverse-wavelet feature reconstruction inside MyNetwork.
         if not hasattr(model, "frRe"):
             raise AttributeError("MyNetwork has no .frRe module; cannot time IDWT reconstruction.")
         self.wrap(model.frRe, "forward", "reconstruction")
@@ -165,7 +125,7 @@ def load_project(project_root, weights, requested_device):
     if str(project_root) not in sys.path:
         sys.path.insert(0, str(project_root))
 
-    # These import paths match the supplied inference code exactly.
+
     network_module = importlib.import_module("network")
     xlstm_module = importlib.import_module("XLSTM")
     data_module = importlib.import_module("dataLoader")
@@ -177,7 +137,6 @@ def load_project(project_root, weights, requested_device):
     else:
         device = torch.device(cuda_module.GPUorCPU().DEVICE)
 
-    # XLSTM.py allocates tensors using its module-level `device`.
     xlstm_module.device = device
     if hasattr(network_module, "DEVICE"):
         network_module.DEVICE = device
@@ -251,7 +210,6 @@ def pair_to_device(batch, device):
         raise TypeError("Dataloader_Eval must return torch tensors.")
     if a.shape[0] != 1 or b.shape[0] != 1:
         raise ValueError("This benchmark follows the supplied batch_size=1 protocol.")
-    # Deliberately outside the timed model-forward interval, matching the supplied code.
     return a.to(device), b.to(device)
 
 
@@ -266,7 +224,6 @@ def decision_and_reconstruct(prediction, image_a, image_b, consistency_module, t
             img_tensor=decision, threshold=threshold
         )
 
-    # Match the supplied inference code: CHW -> HWC.
     decision_chw = decision[0]
     decision_hwc = torch.einsum("c h w -> h w c", decision_chw)
     decision_np = decision_hwc.detach().cpu().numpy()
@@ -293,9 +250,9 @@ def get_shape_counts(height, width, tile_size, top_k):
     grid_h = int(math.ceil(height / tile_size))
     grid_w = int(math.ceil(width / tile_size))
     nodes = grid_h * grid_w
-    # Four-neighbour, undirected grid: each horizontal/vertical adjacency is one edge.
+
     e_rule = grid_h * (grid_w - 1) + (grid_h - 1) * grid_w
-    # Current build_similarity_adjacency creates one similarity hyperedge per node.
+
     e_sim = nodes
     return {
         "grid_h": grid_h,
@@ -331,7 +288,7 @@ def profile_flops_once(model, a, b, device, cache):
             torch.cuda.empty_cache()
         return value, ""
     except Exception as exc:
-        # THOP support for custom graph/scan operators can vary by version.
+
         return float("nan"), f"{type(exc).__name__}: {exc}"
 
 
@@ -341,7 +298,7 @@ def one_pair_repeated(
 ):
     a, b = pair_to_device(batch, device)
 
-    # Warm-up is repeated on this actual input shape; not counted in raw measurements.
+
     profiler.active = False
     with torch.inference_mode():
         for warm_idx in range(warmup):
@@ -365,7 +322,6 @@ def one_pair_repeated(
         synchronize(device)
         model_forward_ms = (time.perf_counter() - t0) * 1000.0
 
-        # Keep the IDWT time separate before adding the final output reconstruction.
         idwt_reconstruction_ms = profiler.values["reconstruction"]
         post_ms, decision_np, fused = decision_and_reconstruct(
             prediction, image_a, image_b, consistency_module, threshold, device
@@ -379,8 +335,7 @@ def one_pair_repeated(
         profiler.active = False
         construction_ms = profiler.values["hypergraph_construction"]
         traversal_ms = profiler.values["hypergraph_traversal"]
-        # Residual within MyNetwork.forward: HGCN, xLSTM, frequency branch,
-        # decoder, decision head, etc., excluding measured construction/traversal/IDWT.
+
         neural_ms = model_forward_ms - construction_ms - traversal_ms - idwt_reconstruction_ms
         if neural_ms < -0.05:
             raise RuntimeError(
@@ -403,7 +358,7 @@ def one_pair_repeated(
             "peak_gpu_memory_mib": peak_memory_mib,
         })
 
-    # Save the last repetition's result only after timing has ended.
+
     return samples, decision_np, fused, a, b
 
 
@@ -509,7 +464,7 @@ def main():
     output_root.mkdir(parents=True, exist_ok=True)
     raw_path = output_root / "runtime_raw.csv"
     summary_path = output_root / "runtime_summary.csv"
-    # Start a clean run rather than accidentally appending to stale results.
+
     for stale in (raw_path, summary_path, output_root / "scaling_raw.csv", output_root / "scaling_summary.csv"):
         if stale.exists():
             stale.unlink()
@@ -623,7 +578,7 @@ def main():
                     f"reconstruction={summary['stage_reconstruction_ms_mean']:.3f} ms"
                 )
 
-            # Optional controlled input-resolution scaling: keep the trained tile_size fixed.
+
             if args.scaling:
                 batch0 = next(iter(make_loader([files_a[0]], [files_b[0]], data_module)))
                 base_a, base_b = pair_to_device(batch0, device)
